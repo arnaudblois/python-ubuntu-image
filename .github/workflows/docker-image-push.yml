@@ -5,14 +5,19 @@ on:
     branches: [main]
 
 env:
-  OPENSSL_VERSION: "4.1.0"
+  OPENSSL_VERSION: "4.1.1"
+
+# Builds of the same version share architecture-specific tags.
+concurrency:
+  group: docker-image-publish
+  cancel-in-progress: false
 
 jobs:
   build:
     strategy:
       matrix:
         ubuntu_version: ["26.04", "26.10"]
-        python_version: ["3.13.18", "3.14.10", "3.15.2"]
+        python_version: ["3.13.18", "3.14.11", "3.15.3"]
         arch: ["amd64", "arm64"]
     runs-on: ${{ matrix.arch == 'amd64' && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
     env:
@@ -22,23 +27,21 @@ jobs:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
 
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-      - name: Build the Docker image
-        run: bash src/build_image.sh
-      - name: Test the image
-        run: bash src/test_image.sh
+      - uses: actions/checkout@v6
       - name: Login to Docker Hub
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Build the Docker image
+        run: bash src/build_image.sh
+      - name: Test the image
+        run: bash src/test_image.sh
       - name: Push the Image
         run: |
           set -euo pipefail
-          UBUNTU_ADJECTIVE=$(bash src/ubuntu_adjective.sh --ubuntu=${UBUNTU_VERSION})
-          docker push ${DOCKERHUB_USERNAME}/${UBUNTU_ADJECTIVE}-python:${PYTHON_VERSION}-${ARCH}
+          UBUNTU_ADJECTIVE=$(bash src/ubuntu_adjective.sh --ubuntu="${UBUNTU_VERSION}")
+          docker push "${DOCKERHUB_USERNAME}/${UBUNTU_ADJECTIVE}-python:${PYTHON_VERSION}-${ARCH}"
 
   create-manifest:
     needs: build
@@ -46,7 +49,7 @@ jobs:
     strategy:
       matrix:
         ubuntu_version: ["26.04", "26.10"]
-        python_version: ["3.13.18", "3.14.10", "3.15.2"]
+        python_version: ["3.13.18", "3.14.11", "3.15.3"]
     env:
       UBUNTU_VERSION: ${{ matrix.ubuntu_version }}
       PYTHON_VERSION: ${{ matrix.python_version }}
@@ -59,22 +62,15 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Create and Push Multi-Arch Manifest
+      - name: Publish Multi-Arch Manifests
         run: |
           set -euo pipefail
-          UBUNTU_ADJECTIVE=$(bash src/ubuntu_adjective.sh --ubuntu=${UBUNTU_VERSION})
-          docker manifest rm ${DOCKERHUB_USERNAME}/${UBUNTU_ADJECTIVE}-python:${PYTHON_VERSION} || true
-          docker manifest create ${DOCKERHUB_USERNAME}/${UBUNTU_ADJECTIVE}-python:${PYTHON_VERSION} \
-            --amend ${DOCKERHUB_USERNAME}/${UBUNTU_ADJECTIVE}-python:${PYTHON_VERSION}-amd64 \
-            --amend ${DOCKERHUB_USERNAME}/${UBUNTU_ADJECTIVE}-python:${PYTHON_VERSION}-arm64
-          docker manifest push ${DOCKERHUB_USERNAME}/${UBUNTU_ADJECTIVE}-python:${PYTHON_VERSION}
-
-      - name: Retag and Push Major.Minor Manifest
-        run: |
-          set -euo pipefail
-          UBUNTU_ADJECTIVE=$(bash src/ubuntu_adjective.sh --ubuntu=${UBUNTU_VERSION})
-          docker manifest rm ${DOCKERHUB_USERNAME}/${UBUNTU_ADJECTIVE}-python:${PYTHON_VERSION%.*} || true
-          docker manifest create ${DOCKERHUB_USERNAME}/${UBUNTU_ADJECTIVE}-python:${PYTHON_VERSION%.*} \
-            --amend ${DOCKERHUB_USERNAME}/${UBUNTU_ADJECTIVE}-python:${PYTHON_VERSION}-amd64 \
-            --amend ${DOCKERHUB_USERNAME}/${UBUNTU_ADJECTIVE}-python:${PYTHON_VERSION}-arm64
-          docker manifest push ${DOCKERHUB_USERNAME}/${UBUNTU_ADJECTIVE}-python:${PYTHON_VERSION%.*}
+          UBUNTU_ADJECTIVE=$(bash src/ubuntu_adjective.sh --ubuntu="${UBUNTU_VERSION}")
+          IMAGE="${DOCKERHUB_USERNAME}/${UBUNTU_ADJECTIVE}-python"
+          docker buildx imagetools create \
+            --tag "${IMAGE}:${PYTHON_VERSION}" \
+            "${IMAGE}:${PYTHON_VERSION}-amd64" \
+            "${IMAGE}:${PYTHON_VERSION}-arm64"
+          docker buildx imagetools create \
+            --tag "${IMAGE}:${PYTHON_VERSION%.*}" \
+            "${IMAGE}:${PYTHON_VERSION}"
