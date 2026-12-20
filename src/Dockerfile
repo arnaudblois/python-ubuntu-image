@@ -80,12 +80,12 @@ ENV LD_LIBRARY_PATH="/usr/local/ssl/lib64/"
 ENV CPPFLAGS="-I/usr/local/ssl/include"
 ENV PKG_CONFIG_PATH="/usr/local/ssl/lib64/pkgconfig"
 
-# OpenSSL 4 removed fixed-version TLS methods referenced by older CPython releases.
-# Python 3.14.11 and 3.15.3 include upstream OpenSSL 4 TLS compatibility fixes.
+# Python 3.13 and 3.14 still reference fixed-version TLS methods removed in
+# OpenSSL 4. Python 3.15.3 handles the missing methods in its own SSL module.
 # https://github.com/python/cpython/issues/146207
 RUN if [ "${OPENSSL_VERSION%%.*}" -ge 4 ]; then \
     case "${PY_VERSION}" in \
-      3.13.*|3.14.[0-9]|3.14.10|3.14.0[a-z]*) export CPPFLAGS="${CPPFLAGS} -DOPENSSL_NO_SSL3 -DOPENSSL_NO_TLS1_METHOD -DOPENSSL_NO_TLS1_1_METHOD -DOPENSSL_NO_TLS1_2_METHOD" ;; \
+      3.13.*|3.14.*) export CPPFLAGS="${CPPFLAGS} -DOPENSSL_NO_SSL3 -DOPENSSL_NO_TLS1_METHOD -DOPENSSL_NO_TLS1_1_METHOD -DOPENSSL_NO_TLS1_2_METHOD" ;; \
     esac; \
   fi && \
   if [ "${QUICK_BUILD}" = true ] ; then OPTIMIZATION="" ; else OPTIMIZATION="--enable-optimizations --with-lto"; fi && \

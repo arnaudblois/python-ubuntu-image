@@ -55,9 +55,9 @@ CI builds and tests all six Python/Ubuntu combinations on both `amd64` and
 the image smoke tests still run. Builds on `main` run the full OpenSSL test suite
 and enable Python optimisations before publishing both tag formats.
 
-Python 3.13 and earlier Python 3.14 patch releases need compatibility flags for
-fixed-version TLS methods removed in OpenSSL 4. Python 3.14.11 and 3.15.3
-include upstream [TLS compatibility fixes](https://github.com/python/cpython/issues/159387).
+Python 3.13 and 3.14 builds need compatibility flags for fixed-version TLS
+methods removed in OpenSSL 4. Python 3.15.3 handles these methods internally,
+including the upstream [TLS availability fix](https://github.com/python/cpython/issues/159387).
 
 # Rationale
 
